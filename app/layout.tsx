@@ -4,6 +4,7 @@ import "./globals.css";
 import { Inter } from "next/font/google";
 import { cn } from "@/lib/utils";
 import AnnouncementWidget from "@/components/AnnouncementWidget";
+import ACESFestiveOverlay from "@/components/festive/ACESFestiveOverlay";
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
 
@@ -76,6 +77,7 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Zen+Dots&display=swap" rel="stylesheet" />
       </head>
       <body className="antialiased bg-black text-slate-100">
+        <ACESFestiveOverlay snowDurationMs={5000} />
         {children}
         <AnnouncementWidget />
       </body>

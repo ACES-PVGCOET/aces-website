@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { ArrowRight } from "lucide-react";
 import CyberGlobeSkeleton from "@/components/CyberGlobeSkeleton";
 import Particles from "./Particles";
+import NewYearBoard from "./festive/NewYearBoard";
 
 // Dynamic import with ssr: false for WebGL 3D Globe
 const CyberGlobe = dynamic(() => import("@/components/CyberGlobe"), {
@@ -16,17 +17,22 @@ const CyberGlobe = dynamic(() => import("@/components/CyberGlobe"), {
 export default function HeroSection() {
   return (
     <section className="relative z-10 max-w-7xl mx-auto px-6 sm:px-10 pt-4 pb-20 lg:pt-8 min-h-[calc(100vh-96px)] flex items-center">
-      
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-4 items-center w-full">
-        
+
         {/* Left Hero Content */}
-        <div className="lg:col-span-5 space-y-6 pt-4 lg:pt-0 z-20">
+        <div className="lg:col-span-5 space-y-5 sm:space-y-6 pt-2 lg:pt-0 z-20">
+          {/* Sleek floating midnight-ticket board aligned flush left with ACES */}
+          <div className="pb-1 sm:pb-2">
+            <NewYearBoard />
+          </div>
+
           {/* Tagline */}
           <div className="text-xs sm:text-sm font-semibold tracking-[0.25em] text-purple-300/90 font-mono uppercase">
             CONNECT . INNOVATE . INSPIRE
           </div>
 
-          {/* Giant Title */}
+          {/* Giant Title — clean pure ACES */}
           <h1 className="font-zen text-7xl sm:text-8xl lg:text-9xl tracking-tight leading-none text-transparent bg-gradient-to-r from-purple-100 via-purple-300 to-purple-500 bg-clip-text drop-shadow-[0_0_45px_rgba(168,85,247,0.65)]">
             ACES
           </h1>
