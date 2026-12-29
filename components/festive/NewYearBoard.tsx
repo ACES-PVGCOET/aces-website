@@ -11,8 +11,8 @@ import React from 'react';
 export default function NewYearBoard() {
   return (
     <div
-      className="relative inline-block w-full max-w-[320px] sm:max-w-[336px] select-none"
-      aria-label="Happy New Year 2027"
+      className="relative inline-block w-full max-w-[342px] sm:max-w-[366px] select-none"
+      aria-label="A Brilliant New Year 2027"
     >
       <style>{`
         @keyframes acesTicketSheen {
@@ -114,20 +114,20 @@ export default function NewYearBoard() {
               <span className="text-[10px] leading-none text-amber-200/90" aria-hidden="true">
                 ✦
               </span>
-              <span className="text-[10px] font-sans font-medium uppercase tracking-[0.22em] text-[#c4b5fd] whitespace-nowrap">
-                Next Chapter
+              <span className="text-[9px] sm:text-[10px] font-sans font-medium uppercase tracking-[0.18em] sm:tracking-[0.2em] text-[#c4b5fd] whitespace-nowrap">
+                ACES · Boarding Now
               </span>
             </div>
 
             <div
-              className="inline-block pr-2 text-[19px] sm:text-[21px] leading-snug font-bold italic text-transparent bg-clip-text whitespace-nowrap"
+              className="inline-block pr-2 text-[17.5px] sm:text-[20px] leading-snug font-bold italic text-transparent bg-clip-text whitespace-nowrap"
               style={{
                 fontFamily: 'Georgia, "Times New Roman", serif',
                 backgroundImage:
                   'linear-gradient(90deg, #fef08a 0%, #fffbeb 52%, #e9d5ff 100%)',
               }}
             >
-              Happy New Year
+              A Brilliant New Year
             </div>
           </div>
 
@@ -148,8 +148,8 @@ export default function NewYearBoard() {
             >
               2027
             </span>
-            <span className="mt-1.5 text-[9px] font-sans font-medium uppercase tracking-[0.22em] text-amber-200/70 whitespace-nowrap">
-              ACES
+            <span className="mt-1.5 text-[9px] font-sans font-medium uppercase tracking-[0.16em] text-amber-200/70 whitespace-nowrap">
+              EST. 10 YRS
             </span>
           </div>
         </div>
