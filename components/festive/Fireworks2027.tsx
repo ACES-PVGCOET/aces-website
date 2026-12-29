@@ -5,6 +5,8 @@ import React, { useEffect, useRef } from 'react';
 export interface Fireworks2027Props {
   /** Launches 3 clean opener bursts + choreographed 4-rocket single-line "2027" sparkler finale */
   trigger: boolean;
+  /** When true (after midnight 2027 IST), keeps launching gentle random celebration rockets across the sky */
+  loop?: boolean;
   /** z-index (default 25) */
   zIndex?: number;
 }
@@ -262,7 +264,7 @@ function tracePolyline(ctx: CanvasRenderingContext2D, pts: Pt[]) {
  * 3) Wide champagne-gold & lavender framing willow ring around "2027" when "7" ignites.
  * 4) Synchronized slow golden willow cascade dissolve with clean 60fps auto-stop.
  */
-export default function Fireworks2027({ trigger, zIndex = 25 }: Fireworks2027Props) {
+export default function Fireworks2027({ trigger, loop = false, zIndex = 25 }: Fireworks2027Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -741,6 +743,36 @@ export default function Fireworks2027({ trigger, zIndex = 25 }: Fireworks2027Pro
       timers.push(window.setTimeout(() => launchDigitRocket(d, idx), digitDelays[idx]));
     });
 
+    // After midnight 2027 IST: keep launching random celebration rockets here and there
+    let loopTimeoutId: number | null = null;
+    const scheduleNextAmbientBurst = () => {
+      if (cancelled || !loop) return;
+      const waitMs = 2200 + Math.random() * 1900;
+      loopTimeoutId = window.setTimeout(() => {
+        if (cancelled) return;
+        const burstCount = Math.random() < 0.45 ? 2 : 1;
+        for (let b = 0; b < burstCount; b++) {
+          const sx = 0.1 + Math.random() * 0.8;
+          const tx = 0.12 + Math.random() * 0.76;
+          const ty = 0.15 + Math.random() * 0.36;
+          const type = OPENER_TYPES[Math.floor(Math.random() * OPENER_TYPES.length)];
+          const sc = (0.76 + Math.random() * 0.28) * mScale;
+          if (b === 0) {
+            launchOpenerRocket(sx, tx, ty, type, sc);
+          } else {
+            timers.push(
+              window.setTimeout(() => launchOpenerRocket(sx, tx, ty, type, sc), 240 + Math.random() * 260)
+            );
+          }
+        }
+        scheduleNextAmbientBurst();
+      }, waitMs);
+    };
+
+    if (loop) {
+      loopTimeoutId = window.setTimeout(scheduleNextAmbientBurst, 4600);
+    }
+
     const step = (nowMs: number) => {
       if (cancelled) return;
       const t = nowMs * 0.001;
@@ -1117,6 +1149,7 @@ export default function Fireworks2027({ trigger, zIndex = 25 }: Fireworks2027Pro
       ctx.restore();
 
       const allDone =
+        !loop &&
         launchedCount >= totalRockets &&
         rockets.length === 0 &&
         stars.length === 0 &&
@@ -1138,10 +1171,11 @@ export default function Fireworks2027({ trigger, zIndex = 25 }: Fireworks2027Pro
     return () => {
       cancelled = true;
       timers.forEach(clearTimeout);
+      if (loopTimeoutId !== null) clearTimeout(loopTimeoutId);
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     };
-  }, [trigger]);
+  }, [trigger, loop]);
 
   return (
     <canvas

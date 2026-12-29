@@ -1,156 +1,173 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+
+const BARCODE_BARS: Array<[number, number]> = [
+  [0, 2], [4, 1], [7, 2.5], [11.5, 1], [14, 1.5], [17.5, 3],
+  [22.5, 1], [25, 2], [29, 1], [32, 2.5], [36.5, 1.5], [40, 1],
+  [43, 3], [48, 1], [50.5, 2], [54.5, 1], [57, 1.5], [60.5, 2.5],
+];
 
 /**
- * Luxury minimal VIP pass — "Happy New Year / 2027" ticket.
- * - Balanced symmetric vertical gold threads at 18% and 82% with tiny brass eyelet rings.
- * - Frosted obsidian glass surface with subtle violet-to-gold tint and 1px gradient border.
- * - One slow whisper-subtle diagonal gold foil sheen every 7s + gentle hover lift.
+ * Tactile, physical Embossed Gold-Foil Event Pass — ACES × 2027.
+ * - Left (~68%): Matte obsidian-violet card with faint micro dot-grid & crisp metadata.
+ * - Right (~32%): Brushed champagne-gold foil stub stamped with dark obsidian ink "2027",
+ *   "YEAR 10", and a crisp barcode SVG.
+ * - Real transparent semicircular cutout notches via CSS mask at the tear-line.
+ * - Subtle ±4deg 3D tilt and one-shot metallic foil glint on hover; zero idle animation.
  */
 export default function NewYearBoard() {
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const [hovered, setHovered] = useState(false);
+
+  const onMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width; // 0..1
+    const py = (e.clientY - rect.top) / rect.height; // 0..1
+    const ry = (px - 0.5) * 8; // -4deg .. +4deg
+    const rx = (0.5 - py) * 8; // -4deg .. +4deg
+    setTilt({ rx, ry });
+  };
+
+  const onMouseLeave = () => {
+    setHovered(false);
+    setTilt({ rx: 0, ry: 0 });
+  };
+
   return (
     <div
-      className="relative inline-block w-full max-w-[342px] sm:max-w-[366px] select-none"
-      aria-label="A Brilliant New Year 2027"
+      className="relative inline-block w-full max-w-[335px] select-none font-sans"
+      aria-label="ACES PVGCOET Happy New Year 2027 Event Pass"
     >
-      <style>{`
-        @keyframes acesTicketSheen {
-          0%, 62% {
-            transform: translateX(-140%) skewX(-22deg);
-            opacity: 0;
-          }
-          68% {
-            opacity: 0.12;
-          }
-          86% {
-            transform: translateX(260%) skewX(-22deg);
-            opacity: 0.12;
-          }
-          100% {
-            transform: translateX(260%) skewX(-22deg);
-            opacity: 0;
-          }
-        }
-        .aces-ny-ticket-sheen {
-          animation: acesTicketSheen 7s ease-in-out infinite;
-        }
-        .aces-ny-ticket-card {
-          transition: transform 250ms ease, box-shadow 250ms ease;
-          box-shadow:
-            0 12px 30px rgba(0, 0, 0, 0.58),
-            0 0 22px rgba(167, 139, 250, 0.08),
-            0 0 18px rgba(250, 204, 21, 0.06);
-        }
-        .aces-ny-ticket-card:hover {
-          transform: translateY(-2px);
-          box-shadow:
-            0 16px 36px rgba(0, 0, 0, 0.66),
-            0 0 26px rgba(167, 139, 250, 0.18),
-            0 0 22px rgba(250, 204, 21, 0.16);
-        }
-      `}</style>
-
-      {/* Two short, symmetric vertical gold threads at 18% and 82% */}
+      {/* Two clean thin vertical brushed-gold hanging threads */}
       <div className="relative w-full h-[18px] pointer-events-none" aria-hidden="true">
         <span
           className="absolute top-0 bottom-0 left-[18%] -translate-x-1/2 w-[1px]"
           style={{
             background:
-              'linear-gradient(180deg, rgba(254,240,138,0.05) 0%, rgba(250,204,21,0.55) 65%, rgba(254,240,138,0.92) 100%)',
+              'linear-gradient(180deg, rgba(212,155,39,0.22) 0%, rgba(246,211,101,0.88) 100%)',
           }}
         />
         <span
           className="absolute top-0 bottom-0 left-[82%] -translate-x-1/2 w-[1px]"
           style={{
             background:
-              'linear-gradient(180deg, rgba(254,240,138,0.05) 0%, rgba(250,204,21,0.55) 65%, rgba(254,240,138,0.92) 100%)',
+              'linear-gradient(180deg, rgba(212,155,39,0.22) 0%, rgba(246,211,101,0.88) 100%)',
           }}
         />
-        {/* Tiny glowing brass eyelet rings perched at top of card */}
-        <span className="absolute -bottom-[3px] left-[18%] -translate-x-1/2 w-[7px] h-[7px] rounded-full bg-[#0f0c1d] border border-amber-200/90 shadow-[0_0_8px_rgba(253,224,71,0.75)] z-20" />
-        <span className="absolute -bottom-[3px] left-[82%] -translate-x-1/2 w-[7px] h-[7px] rounded-full bg-[#0f0c1d] border border-amber-200/90 shadow-[0_0_8px_rgba(253,224,71,0.75)] z-20" />
+        {/* Crisp metallic eyelet rings at the top of the pass */}
+        <span className="absolute -bottom-[3px] left-[18%] -translate-x-1/2 w-[7px] h-[7px] rounded-full bg-[#0d0a17] border border-[#e6be5a] shadow-[0_1px_2px_rgba(0,0,0,0.65)] z-20" />
+        <span className="absolute -bottom-[3px] left-[82%] -translate-x-1/2 w-[7px] h-[7px] rounded-full bg-[#0d0a17] border border-[#e6be5a] shadow-[0_1px_2px_rgba(0,0,0,0.65)] z-20" />
       </div>
 
-      {/* 1px hairline gold-to-violet gradient border shell */}
+      {/* Physical 3D-tilting pass wrapper (drop-shadow follows cutout notches cleanly) */}
       <div
-        className="aces-ny-ticket-card relative rounded-xl p-[1px]"
+        onMouseEnter={() => setHovered(true)}
+        onMouseMove={onMouseMove}
+        onMouseLeave={onMouseLeave}
         style={{
-          background:
-            'linear-gradient(135deg, rgba(196, 181, 253, 0.48) 0%, rgba(254, 240, 138, 0.28) 50%, rgba(250, 204, 21, 0.5) 100%)',
+          transform: `perspective(760px) rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg)`,
+          transition: 'transform 200ms ease-out',
+          filter: 'drop-shadow(0 14px 24px rgba(0, 0, 0, 0.58))',
         }}
       >
-        {/* Frosted obsidian glass ticket body */}
-        <div className="relative flex items-stretch overflow-hidden rounded-[11px] bg-[#0f0c1d]/80 backdrop-blur-md">
-          {/* Subtle diagonal violet-to-gold ambient tint */}
+        {/* Two-tone ticket with genuine transparent semicircular cutout notches at 68% */}
+        <div
+          className="relative flex items-stretch overflow-hidden rounded-[10px]"
+          style={{
+            WebkitMaskImage:
+              'radial-gradient(circle 6px at 68% 0, transparent 5.5px, #000 6px), radial-gradient(circle 6px at 68% 100%, transparent 5.5px, #000 6px)',
+            WebkitMaskComposite: 'source-in',
+            maskImage:
+              'radial-gradient(circle 6px at 68% 0, transparent 5.5px, #000 6px), radial-gradient(circle 6px at 68% 100%, transparent 5.5px, #000 6px)',
+            maskComposite: 'intersect',
+          }}
+        >
+          {/* Left Body (~68%): Matte obsidian-violet with subtle micro dot-grid */}
           <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none"
+            className="relative flex flex-col justify-between w-[68%] px-4 py-3 min-w-0 border border-r-0 border-white/[0.14] rounded-l-[10px]"
             style={{
-              background:
-                'linear-gradient(135deg, rgba(167, 139, 250, 0.10) 0%, rgba(15, 12, 29, 0) 52%, rgba(250, 204, 21, 0.10) 100%)',
+              backgroundImage:
+                'radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px), linear-gradient(145deg, #131022 0%, #0c0a16 100%)',
+              backgroundSize: '8px 8px, 100% 100%',
+              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.12)',
             }}
-          />
-
-          {/* Slow whisper-subtle diagonal gold foil sheen (every 7s, opacity 0.12) */}
-          <span
-            aria-hidden="true"
-            className="aces-ny-ticket-sheen absolute inset-y-0 left-0 w-[34%] pointer-events-none"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(254,240,138,0) 0%, rgba(254,240,138,0.95) 50%, rgba(254,240,138,0) 100%)',
-            }}
-          />
-
-          {/* Sharp minimal L-tick corner brackets */}
-          <span aria-hidden="true" className="absolute top-1.5 left-1.5 w-2 h-2 border-t border-l border-violet-300/55" />
-          <span aria-hidden="true" className="absolute bottom-1.5 left-1.5 w-2 h-2 border-b border-l border-violet-300/45" />
-          <span aria-hidden="true" className="absolute top-1.5 right-1.5 w-2 h-2 border-t border-r border-amber-200/55" />
-          <span aria-hidden="true" className="absolute bottom-1.5 right-1.5 w-2 h-2 border-b border-r border-amber-200/45" />
-
-          {/* Left Section */}
-          <div className="relative z-10 flex-1 px-5 py-3 min-w-0">
-            <div className="flex items-center gap-1.5 mb-1">
-              <span className="text-[10px] leading-none text-amber-200/90" aria-hidden="true">
-                ✦
-              </span>
-              <span className="text-[9px] sm:text-[10px] font-sans font-medium uppercase tracking-[0.18em] sm:tracking-[0.2em] text-[#c4b5fd] whitespace-nowrap">
-                ACES · Boarding Now
-              </span>
+          >
+            <div>
+              <div className="text-[9.5px] font-semibold uppercase tracking-[0.22em] text-[#a78bfa] whitespace-nowrap mb-1">
+                ACES · PVGCOET
+              </div>
+              <div className="flex items-baseline gap-1.5 leading-tight whitespace-nowrap">
+                <span className="text-[19px] font-normal tracking-[0.01em] text-[#f8fafc]">
+                  Happy
+                </span>
+                <span
+                  className="inline-block pr-1.5 font-serif italic font-semibold text-[21px] text-transparent bg-clip-text"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(180deg, #fffbeb 0%, #f6d365 55%, #c98a1e 100%)',
+                  }}
+                >
+                  New Year
+                </span>
+              </div>
             </div>
 
-            <div
-              className="inline-block pr-2 text-[17.5px] sm:text-[20px] leading-snug font-bold italic text-transparent bg-clip-text whitespace-nowrap"
-              style={{
-                fontFamily: 'Georgia, "Times New Roman", serif',
-                backgroundImage:
-                  'linear-gradient(90deg, #fef08a 0%, #fffbeb 52%, #e9d5ff 100%)',
-              }}
-            >
-              A Brilliant New Year
+            <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-1.5 mt-2 font-mono text-[8.5px] tracking-[0.06em] text-zinc-400 whitespace-nowrap">
+              <span>2026 → 2027</span>
+              <span className="text-zinc-300/85">FRESH START</span>
             </div>
           </div>
 
-          {/* Clean vertical dashed perforation line + semicircular notches */}
-          <div className="relative z-10 flex items-center shrink-0" aria-hidden="true">
-            <span className="absolute -top-[6px] left-1/2 -translate-x-1/2 w-[12px] h-[12px] rounded-full bg-black border-b border-amber-200/35" />
-            <span className="h-[64%] border-l border-dashed border-amber-200/30" />
-            <span className="absolute -bottom-[6px] left-1/2 -translate-x-1/2 w-[12px] h-[12px] rounded-full bg-black border-t border-amber-200/35" />
-          </div>
-
-          {/* Right Stub */}
-          <div className="relative z-10 flex flex-col items-center justify-center min-w-[96px] px-3 py-3 shrink-0">
+          {/* Right Gold-Foil Stub (~32%): Brushed champagne-gold with stamped dark ink */}
+          <div
+            className="relative flex flex-col items-center justify-center w-[32%] px-2 py-2.5 overflow-hidden border border-l-0 border-[#f8df8a]/60 rounded-r-[10px]"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(90deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 3px), linear-gradient(135deg, #f6d365 0%, #d49b27 48%, #fbe285 100%)',
+              boxShadow: 'inset 0 1px 0 rgba(255, 252, 230, 0.65), inset 1px 0 0 rgba(13, 10, 23, 0.28)',
+            }}
+          >
+            {/* One-shot diagonal metallic foil glint on hover */}
             <span
-              className="font-zen text-[19px] leading-none tracking-[0.04em] text-[#fde047]"
+              aria-hidden="true"
+              className="absolute inset-y-0 -left-[120%] w-[75%] pointer-events-none"
               style={{
-                textShadow: '0 0 12px rgba(250, 204, 21, 0.35)',
+                background:
+                  'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,245,0.68) 50%, rgba(255,255,255,0) 100%)',
+                transform: hovered ? 'translateX(330%) skewX(-22deg)' : 'translateX(0%) skewX(-22deg)',
+                transition: hovered
+                  ? 'transform 650ms cubic-bezier(0.22, 1, 0.36, 1)'
+                  : 'transform 0ms',
               }}
+            />
+
+            {/* Tear-line dashed perforation right along the seam */}
+            <span
+              aria-hidden="true"
+              className="absolute left-0 top-[9px] bottom-[9px] border-l border-dashed border-[#0d0a17]/45"
+            />
+
+            <span
+              className="relative z-10 text-[22px] font-black leading-none tracking-[-0.03em] text-[#0d0a17]"
+              style={{ textShadow: '0 0.5px 0 rgba(255, 248, 214, 0.45)' }}
             >
               2027
             </span>
-            <span className="mt-1.5 text-[9px] font-sans font-medium uppercase tracking-[0.16em] text-amber-200/70 whitespace-nowrap">
-              EST. 10 YRS
+            <span className="relative z-10 mt-1 text-[8.5px] font-bold uppercase tracking-[0.2em] text-[#0d0a17]/[0.72] whitespace-nowrap">
+              01 · 01
             </span>
+
+            {/* Crisp authentic horizontal barcode SVG */}
+            <svg
+              viewBox="0 0 64 10"
+              className="relative z-10 mt-1.5 w-[64px] h-[10px]"
+              aria-hidden="true"
+            >
+              {BARCODE_BARS.map(([x, w], i) => (
+                <rect key={i} x={x} y={0} width={w} height={10} fill="#0d0a17" opacity={0.86} />
+              ))}
+            </svg>
           </div>
         </div>
       </div>

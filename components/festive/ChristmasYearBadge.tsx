@@ -366,12 +366,12 @@ export default function ChristmasYearBadge({
             fontSize: 9,
             fontWeight: 600,
             letterSpacing: '0.2em',
-            textTransform: 'uppercase',
+            textTransform: is2027 && !isReady ? 'none' : 'uppercase',
             color: isReady || is2027 ? '#fef08a' : 'rgba(253, 230, 138, 0.72)',
             whiteSpace: 'nowrap',
           }}
         >
-          {isReady ? 'RELEASE' : is2027 ? '✦ 2027' : 'PULL ↓'}
+          {isReady ? 'RELEASE' : is2027 ? 'Yayyyyy!!!' : 'PULL ↓'}
         </span>
       </div>
     </aside>

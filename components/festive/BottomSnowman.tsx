@@ -1,472 +1,340 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export interface BottomSnowmanProps {
-  /** Called when user clicks the bottom-left snowman to trigger 5s background snowfall */
+  /** Called when user clicks the snowman or clock to trigger 5s rich crystal snowfall */
   onTriggerSnow?: () => void;
+  /** Called once when the IST countdown reaches 2027-01-01 00:00:00+05:30 */
+  onMidnightReached?: () => void;
+  /** Called when user clicks the clock/snowman after midnight to replay party poppers */
+  onReplayPoppers?: () => void;
   /** z-index (default 15) */
   zIndex?: number;
 }
 
-const SPARK_COLORS = ['#fde047', '#fef08a', '#f59e0b'];
-const TRANSITION_MS = 240;
-const HOP_MS = 320;
-const SPARK_LIFE_MS = 700;
+const TARGET_MS = new Date('2027-01-01T00:00:00+05:30').getTime();
 
-interface BoardSpark {
-  angle: number;
-  startDist: number;
-  travel: number;
-  yDrift: number;
-  r: number;
-  color: string;
-  bornAt: number;
-  lifeMs: number;
+interface TimeLeft {
+  d: string;
+  h: string;
+  m: string;
+  s: string;
+  reached: boolean;
+}
+
+function pad2(n: number): string {
+  return String(Math.max(0, Math.floor(n))).padStart(2, '0');
+}
+
+function computeTimeLeft(targetMs: number): TimeLeft {
+  const diff = targetMs - Date.now();
+  if (diff <= 0) {
+    return { d: '00', h: '00', m: '00', s: '00', reached: true };
+  }
+  const totalSec = Math.floor(diff / 1000);
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return { d: pad2(d), h: pad2(h), m: pad2(m), s: pad2(s), reached: false };
 }
 
 /**
- * Calm, Still Bottom-Left Snowman + Frosted Snowy Ground.
- * - Fixed, crisp pose with no idle or hover animations.
- * - Clicking the snowman or its board flips 2026 <-> 2027, bursts tiny gold sparks around the 2027 board,
- *   and always triggers 5s background snowfall via `onTriggerSnow`.
- * - Strictly pointer-events: none so all underlying website buttons remain 100% clickable.
+ * Snowy Midnight Countdown Clock to 2027 (IST) with a calm, cute mini snowman
+ * perched neatly on top of the frosted clock, nestled into a bottom-left snowy mound.
+ *
+ * - Renders `--` on SSR / initial mount for zero hydration mismatches.
+ * - Clicking the snowman or clock triggers 5s rich crystal snowfall via `onTriggerSnow`.
+ * - Fires `onMidnightReached` once automatically when IST reaches 2027-01-01 00:00:00.
  */
-export default function BottomSnowman({ onTriggerSnow, zIndex = 15 }: BottomSnowmanProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const triggerRef = useRef(onTriggerSnow);
-  triggerRef.current = onTriggerSnow;
+export default function BottomSnowman({
+  onTriggerSnow,
+  onMidnightReached,
+  onReplayPoppers,
+  zIndex = 15,
+}: BottomSnowmanProps) {
+  const [timeLeft, setTimeLeft] = useState<TimeLeft | null>(null);
+  const midnightFiredRef = useRef(false);
+  const midnightCbRef = useRef(onMidnightReached);
+  midnightCbRef.current = onMidnightReached;
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const isTestMidnight =
+      process.env.NODE_ENV === 'development' &&
+      new URLSearchParams(window.location.search).get('testMidnight') === '1';
+    const targetMs = isTestMidnight ? Date.now() + 3200 : TARGET_MS;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let w = window.innerWidth;
-    let h = window.innerHeight;
-    let boardIs2027 = false;
-    let animStart = 0;
-    let animFromIs2027 = false;
-    let isFlipping = false;
-    let isHopping = false;
-    let hopStart = 0;
-    let sparks: BoardSpark[] = [];
-    let rafId = 0;
-    let cancelled = false;
-
-    const getMetrics = () => {
-      const isMob = w < 520;
-      const scale = isMob ? 0.66 : Math.max(0.75, Math.min(1.08, w / 1440));
-      const baseX = isMob ? Math.max(52, w * 0.16) : Math.max(82, w * 0.075);
-      const treeH = isMob ? Math.min(h * 0.165, 114) : Math.min(h * 0.215, 174 * scale);
-      const treeW = treeH * 0.62;
-      const groundY = h - 4;
-      return { baseX, treeH, treeW, groundY, scale };
-    };
-
-    const spawnBoardSparks = (now: number, s: number) => {
-      const count = 12;
-      sparks = Array.from({ length: count }, (_, i) => {
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.22;
-        const speedScale = 0.8 + Math.random() * 0.45;
-        return {
-          angle,
-          startDist: (22 + Math.random() * 10) * s,
-          travel: 24 * s * speedScale,
-          yDrift: 6 * s + Math.random() * 5 * s,
-          r: 1.5 + Math.random() * 1.3, // 1.5 - 2.8px
-          color: SPARK_COLORS[i % SPARK_COLORS.length],
-          bornAt: now,
-          lifeMs: SPARK_LIFE_MS * (0.85 + Math.random() * 0.3), // ~0.7s
-        };
-      });
-    };
-
-    const drawPlaque = (
-      s: number,
-      is2027: boolean,
-      scaleY: number,
-      textAlpha: number
-    ) => {
-      const signX = 56 * s;
-      const signY = -68 * s;
-
-      // Wooden post
-      ctx.strokeStyle = '#92400e';
-      ctx.lineWidth = 4.2 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(signX, 2 * s);
-      ctx.lineTo(signX, signY + 14 * s);
-      ctx.stroke();
-
-      ctx.save();
-      ctx.translate(signX, signY);
-      ctx.scale(1, scaleY);
-
-      const plaqueW = 68 * s;
-      const plaqueH = 34 * s;
-      const pGrad = ctx.createLinearGradient(-plaqueW / 2, -plaqueH / 2, plaqueW / 2, plaqueH / 2);
-      if (is2027) {
-        pGrad.addColorStop(0, '#991b1b');
-        pGrad.addColorStop(0.55, '#b45309');
-        pGrad.addColorStop(1, '#7c2d12');
-      } else {
-        pGrad.addColorStop(0, '#1e1b4b');
-        pGrad.addColorStop(1, '#312e81');
-      }
-      ctx.fillStyle = pGrad;
-      ctx.beginPath();
-      ctx.roundRect(-plaqueW / 2, -plaqueH / 2, plaqueW, plaqueH, 8 * s);
-      ctx.fill();
-
-      ctx.strokeStyle = is2027 ? '#fde047' : 'rgba(224, 231, 255, 0.82)';
-      ctx.lineWidth = 2 * s;
-      ctx.stroke();
-
-      // Thin snow trim on top of board
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.beginPath();
-      ctx.roundRect(-plaqueW / 2 + 6 * s, -plaqueH / 2 - 2 * s, plaqueW - 12 * s, 4 * s, 2 * s);
-      ctx.fill();
-
-      ctx.save();
-      ctx.globalAlpha = textAlpha;
-      ctx.font = `800 ${Math.round(20 * s)}px "Inter", system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = is2027 ? '#fef08a' : '#f8fafc';
-      ctx.fillText(is2027 ? '2027' : '2026', 0, 1.5 * s);
-      ctx.restore();
-
-      ctx.restore();
-    };
-
-    const drawSparks = (s: number, now: number) => {
-      const signX = 56 * s;
-      const signY = -68 * s;
-
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const sp = sparks[i];
-        const age = now - sp.bornAt;
-        if (age >= sp.lifeMs) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        const t = Math.max(0, Math.min(1, age / sp.lifeMs));
-        const eased = 1 - Math.pow(1 - t, 3); // gentle ease-out
-        const dist = sp.startDist + sp.travel * eased;
-        const x = signX + Math.cos(sp.angle) * dist;
-        const y = signY + Math.sin(sp.angle) * (dist * 0.78) + sp.yDrift * t * t;
-        const alpha = (1 - t) * 0.95;
-
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = sp.color;
-        ctx.shadowColor = sp.color;
-        ctx.shadowBlur = 6;
-        ctx.beginPath();
-        ctx.arc(x, y, sp.r * (1 - t * 0.35), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+    const tick = () => {
+      const next = computeTimeLeft(targetMs);
+      setTimeLeft(next);
+      if (next.reached && !midnightFiredRef.current) {
+        midnightFiredRef.current = true;
+        midnightCbRef.current?.();
       }
     };
-
-    const draw = (now?: number) => {
-      ctx.clearRect(0, 0, w, h);
-      const m = getMetrics();
-      const s = m.treeH / 145;
-      const cx = m.baseX;
-      const groundY = m.groundY - 12 * s;
-
-      // Frosted snowy mound
-      ctx.save();
-      const moundGrad = ctx.createLinearGradient(0, groundY - 18 * s, 0, h);
-      moundGrad.addColorStop(0, '#eef2ff');
-      moundGrad.addColorStop(0.55, '#cbd5e1');
-      moundGrad.addColorStop(1, '#94a3b8');
-      ctx.fillStyle = moundGrad;
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      ctx.lineTo(0, groundY - 8 * s);
-      ctx.quadraticCurveTo(cx, groundY - 22 * s, cx + 105 * s, h);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(cx, groundY - 6 * s);
-
-      const frameNow = typeof now === 'number' ? now : performance.now();
-      let hopCurve = 0;
-      if (isHopping) {
-        const hopProgress = Math.min(1, (frameNow - hopStart) / HOP_MS);
-        hopCurve = Math.sin(hopProgress * Math.PI);
-        if (hopProgress >= 1) {
-          isHopping = false;
-          hopCurve = 0;
-        }
-      }
-      const hopY = -14 * s * hopCurve;
-
-      // Ground shadow (softens slightly during the click hop)
-      ctx.fillStyle = `rgba(15, 10, 38, ${(0.36 - hopCurve * 0.14).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.ellipse(0, 1 * s, 40 * s * (1 - hopCurve * 0.22), 9 * s * (1 - hopCurve * 0.18), 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Snowman body (stays completely still except for a gentle hop on click)
-      ctx.save();
-      ctx.translate(0, hopY);
-
-      // Bottom snowball
-      const botGrad = ctx.createRadialGradient(-9 * s, -37 * s, 4 * s, 0, -27 * s, 38 * s);
-      botGrad.addColorStop(0, '#ffffff');
-      botGrad.addColorStop(0.68, '#eef2ff');
-      botGrad.addColorStop(1, '#c4b5fd');
-      ctx.fillStyle = botGrad;
-      ctx.beginPath();
-      ctx.arc(0, -27 * s, 33 * s, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Mid snowball
-      ctx.save();
-      ctx.translate(0, -56 * s);
-      const midGrad = ctx.createRadialGradient(-7 * s, -20 * s, 3 * s, 0, -12 * s, 29 * s);
-      midGrad.addColorStop(0, '#ffffff');
-      midGrad.addColorStop(0.7, '#eef2ff');
-      midGrad.addColorStop(1, '#c4b5fd');
-      ctx.fillStyle = midGrad;
-      ctx.beginPath();
-      ctx.arc(0, -12 * s, 25 * s, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Coal buttons
-      ctx.fillStyle = '#1e1b4b';
-      [-22, -13, -4].forEach((by) => {
-        ctx.beginPath();
-        ctx.arc(2 * s, by * s, 2.8 * s, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      // Fixed twig arms
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 3.2 * s;
-      ctx.lineCap = 'round';
-      ctx.save();
-      ctx.translate(-22 * s, -16 * s);
-      ctx.rotate(-0.48);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-22 * s, -11 * s);
-      ctx.moveTo(-14 * s, -7 * s);
-      ctx.lineTo(-19 * s, -16 * s);
-      ctx.stroke();
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(22 * s, -16 * s);
-      ctx.rotate(0.45);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(22 * s, -12 * s);
-      ctx.moveTo(14 * s, -7.5 * s);
-      ctx.lineTo(19 * s, -17 * s);
-      ctx.stroke();
-      ctx.restore();
-
-      // Head + Scarf + Hat
-      ctx.save();
-      ctx.translate(0, -35 * s);
-      const headGrad = ctx.createRadialGradient(-5 * s, -20 * s, 2 * s, 0, -14 * s, 22 * s);
-      headGrad.addColorStop(0, '#ffffff');
-      headGrad.addColorStop(0.72, '#eef2ff');
-      headGrad.addColorStop(1, '#c4b5fd');
-      ctx.fillStyle = headGrad;
-      ctx.beginPath();
-      ctx.arc(0, -14 * s, 19.5 * s, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Still scarf
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath();
-      ctx.roundRect(-17.5 * s, -1.5 * s, 35 * s, 8.2 * s, 4 * s);
-      ctx.fill();
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-13 * s, 1.5 * s, 26 * s, 2.2 * s);
-      ctx.fillStyle = '#b91c1c';
-      ctx.beginPath();
-      ctx.moveTo(8 * s, 4.5 * s);
-      ctx.quadraticCurveTo(17 * s, 13 * s, 15 * s, 24 * s);
-      ctx.lineTo(8.5 * s, 23 * s);
-      ctx.quadraticCurveTo(10 * s, 13 * s, 3 * s, 5 * s);
-      ctx.closePath();
-      ctx.fill();
-
-      // Rosy cheeks
-      ctx.fillStyle = 'rgba(251, 113, 133, 0.52)';
-      ctx.beginPath();
-      ctx.ellipse(-8.8 * s, -11.5 * s, 3.8 * s, 2.4 * s, 0, 0, Math.PI * 2);
-      ctx.ellipse(9.5 * s, -11.5 * s, 3.8 * s, 2.4 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Still eyes
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(-6.8 * s, -17.5 * s, 2.6 * s, 0, Math.PI * 2);
-      ctx.arc(7.0 * s, -17.5 * s, 2.6 * s, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Carrot nose
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.moveTo(0, -14.8 * s);
-      ctx.lineTo(13.5 * s, -12.0 * s);
-      ctx.lineTo(0, -10.2 * s);
-      ctx.closePath();
-      ctx.fill();
-
-      // Smile
-      ctx.fillStyle = '#1e1b4b';
-      [
-        [-6.2, -7.2],
-        [-3.0, -5.8],
-        [0.4, -5.5],
-        [3.8, -5.8],
-        [6.6, -7.2],
-      ].forEach(([dx, dy]) => {
-        ctx.beginPath();
-        ctx.arc(dx * s, dy * s, 1.35 * s, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      // Fixed top hat
-      ctx.save();
-      ctx.translate(0, -31.5 * s);
-      ctx.rotate(-0.12);
-      ctx.fillStyle = '#1e1b4b';
-      ctx.beginPath();
-      ctx.roundRect(-20 * s, -3 * s, 40 * s, 5.5 * s, 2.8 * s);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.roundRect(-13 * s, -22 * s, 26 * s, 20 * s, 3.2 * s);
-      ctx.fill();
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(-13 * s, -8.5 * s, 26 * s, 4.8 * s);
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-13 * s, -5.0 * s, 26 * s, 1.3 * s);
-      ctx.restore();
-
-      ctx.restore(); // end head
-      ctx.restore(); // end mid
-      ctx.restore(); // end snowman body hop
-
-      // Festive 2026 <-> 2027 board (subtle quick flip/fade only on click)
-      let shownIs2027 = boardIs2027;
-      let scaleY = 1;
-      let textAlpha = 1;
-
-      if (isFlipping) {
-        const progress = Math.min(1, (frameNow - animStart) / TRANSITION_MS);
-        const eased = 0.5 - 0.5 * Math.cos(progress * Math.PI);
-        if (eased < 0.5) {
-          const p = eased * 2;
-          shownIs2027 = animFromIs2027;
-          scaleY = 1 - p * 0.2;
-          textAlpha = 1 - p;
-        } else {
-          const p = (eased - 0.5) * 2;
-          shownIs2027 = boardIs2027;
-          scaleY = 0.8 + p * 0.2;
-          textAlpha = p;
-        }
-        if (progress >= 1) {
-          isFlipping = false;
-          shownIs2027 = boardIs2027;
-          scaleY = 1;
-          textAlpha = 1;
-        }
-      }
-
-      drawPlaque(s, shownIs2027, scaleY, textAlpha);
-
-      if (sparks.length > 0) {
-        drawSparks(s, frameNow);
-      }
-
-      ctx.restore(); // end snowman group
-
-      if (isFlipping || isHopping || sparks.length > 0) {
-        rafId = requestAnimationFrame(draw);
-      }
-    };
-
-    const resize = () => {
-      w = window.innerWidth;
-      h = window.innerHeight;
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      draw();
-    };
-
-    const onClick = (e: MouseEvent) => {
-      const m = getMetrics();
-      if (
-        e.clientX > m.baseX - m.treeW * 0.9 &&
-        e.clientX < m.baseX + m.treeW * 1.55 &&
-        e.clientY > m.groundY - m.treeH - 24
-      ) {
-        const now = performance.now();
-        animFromIs2027 = boardIs2027;
-        boardIs2027 = !boardIs2027;
-        animStart = now;
-        isFlipping = true;
-        hopStart = now;
-        isHopping = true;
-
-        if (boardIs2027) {
-          spawnBoardSparks(now, m.treeH / 145);
-        }
-
-        cancelAnimationFrame(rafId);
-        rafId = requestAnimationFrame(draw);
-        triggerRef.current?.();
-      }
-    };
-
-    resize();
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      document.fonts.ready.then(() => {
-        if (!cancelled) draw();
-      });
-    }
-
-    window.addEventListener('resize', resize);
-    window.addEventListener('click', onClick, { passive: true });
-
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
-      window.removeEventListener('click', onClick);
-    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
   }, []);
 
+  const slots: Array<{ value: string; unit: string }> = [
+    { value: timeLeft ? timeLeft.d : '--', unit: 'D' },
+    { value: timeLeft ? timeLeft.h : '--', unit: 'H' },
+    { value: timeLeft ? timeLeft.m : '--', unit: 'M' },
+    { value: timeLeft ? timeLeft.s : '--', unit: 'S' },
+  ];
+
+  const handleClick = () => {
+    onTriggerSnow?.();
+    if (timeLeft?.reached) {
+      onReplayPoppers?.();
+    }
+  };
+
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
+    <div
+      className="aces-snow-diorama"
       style={{
         position: 'fixed',
-        inset: 0,
-        pointerEvents: 'none',
+        bottom: 16,
+        left: 20,
+        width: 238,
         zIndex,
+        pointerEvents: 'none',
+        userSelect: 'none',
       }}
-    />
+    >
+      <style>{`
+        @media (max-width: 639px) {
+          .aces-snow-diorama {
+            bottom: 12px !important;
+            left: 10px !important;
+            transform: scale(0.76);
+            transform-origin: bottom left;
+          }
+        }
+      `}</style>
+
+      {/* Frosted snowy mound base sweeping softly behind/under the diorama (non-blocking) */}
+      <svg
+        viewBox="0 0 320 68"
+        fill="none"
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          left: -24,
+          bottom: -18,
+          width: 300,
+          height: 64,
+          pointerEvents: 'none',
+          zIndex: 0,
+        }}
+      >
+        <defs>
+          <linearGradient id="acesClockMoundGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#eef2ff" stopOpacity="0.92" />
+            <stop offset="55%" stopColor="#cbd5e1" stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#64748b" stopOpacity="0.78" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M 0 68 L 0 36 Q 82 14, 174 28 Q 252 38, 320 68 Z"
+          fill="url(#acesClockMoundGrad)"
+        />
+        <path
+          d="M 10 38 Q 92 18, 182 32"
+          stroke="rgba(255, 255, 255, 0.72)"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+
+      {/* Clickable compact diorama (snowman + frosted IST countdown clock) */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={handleClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleClick();
+          }
+        }}
+        aria-label="Countdown to 2027 IST — click for snowfall"
+        title="Click for 5s snowfall"
+        className="relative z-10 cursor-pointer pointer-events-auto focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-300/70 rounded-2xl"
+      >
+        {/* Cute, calm mini snowman perched snugly on the upper-right top edge of the clock */}
+        <svg
+          viewBox="0 0 96 104"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: -54,
+            right: 12,
+            width: 58,
+            height: 62,
+            pointerEvents: 'none',
+            zIndex: 20,
+            filter: 'drop-shadow(0 4px 6px rgba(6, 2, 16, 0.58))',
+          }}
+        >
+          <defs>
+            <radialGradient id="miniSmBall" cx="35%" cy="32%" r="68%">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="68%" stopColor="#eef2ff" />
+              <stop offset="100%" stopColor="#c4b5fd" />
+            </radialGradient>
+          </defs>
+
+          {/* Twig arms */}
+          <g stroke="#78350f" strokeWidth="2.8" strokeLinecap="round">
+            <path d="M 31 66 L 14 55 M 20 59 L 15 50" />
+            <path d="M 65 66 L 82 55 M 76 59 L 81 50" />
+          </g>
+
+          {/* Bottom snowball nestled into the drift */}
+          <circle cx="48" cy="79" r="21" fill="url(#miniSmBall)" />
+
+          {/* Coal buttons */}
+          <circle cx="49" cy="72" r="2.2" fill="#1e1b4b" />
+          <circle cx="49" cy="80" r="2.2" fill="#1e1b4b" />
+          <circle cx="49" cy="88" r="2.1" fill="#1e1b4b" />
+
+          {/* Head snowball */}
+          <circle cx="48" cy="48" r="16" fill="url(#miniSmBall)" />
+
+          {/* Red & gold knitted scarf */}
+          <rect x="33" y="57.5" width="30" height="7" rx="3.5" fill="#dc2626" />
+          <rect x="37" y="60.1" width="22" height="1.8" fill="#fbbf24" />
+          <path d="M 55 62.5 Q 63 69, 61 78 L 55.5 77 Q 57 69, 51 62.5 Z" fill="#b91c1c" />
+
+          {/* Rosy cheeks */}
+          <ellipse cx="40.5" cy="50.5" rx="3.1" ry="1.9" fill="rgba(251, 113, 133, 0.55)" />
+          <ellipse cx="56" cy="50.5" rx="3.1" ry="1.9" fill="rgba(251, 113, 133, 0.55)" />
+
+          {/* Still coal eyes */}
+          <circle cx="42.5" cy="45.5" r="2.1" fill="#0f172a" />
+          <circle cx="53.5" cy="45.5" r="2.1" fill="#0f172a" />
+
+          {/* Carrot nose */}
+          <path d="M 48 47.5 L 59 50 L 48 51.8 Z" fill="#f97316" />
+
+          {/* Gentle coal smile */}
+          <g fill="#1e1b4b">
+            <circle cx="42.8" cy="53.6" r="1.05" />
+            <circle cx="45.6" cy="54.8" r="1.05" />
+            <circle cx="48.5" cy="55.0" r="1.05" />
+            <circle cx="51.4" cy="54.7" r="1.05" />
+            <circle cx="54.0" cy="53.5" r="1.05" />
+          </g>
+
+          {/* Mini top hat */}
+          <g transform="translate(48, 33) rotate(-8)">
+            <rect x="-15" y="-2.5" width="30" height="4.6" rx="2.3" fill="#1e1b4b" />
+            <rect x="-10" y="-17.5" width="20" height="16" rx="2.6" fill="#1e1b4b" />
+            <rect x="-10" y="-6.8" width="20" height="3.8" fill="#dc2626" />
+            <rect x="-10" y="-4.1" width="20" height="1.1" fill="#fbbf24" />
+          </g>
+        </svg>
+
+        {/* Subtle frosted snow drift resting along the top edge of the clock box */}
+        <svg
+          viewBox="0 0 238 14"
+          fill="none"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: -5,
+            left: 10,
+            right: 10,
+            width: 218,
+            height: 14,
+            pointerEvents: 'none',
+            zIndex: 22,
+          }}
+        >
+          <path
+            d="M 2 9 Q 24 2, 54 6 Q 82 2, 114 7 Q 148 1, 184 3 Q 214 1, 236 9 Q 218 12, 194 10 Q 162 13, 128 10 Q 92 12, 58 10 Q 26 12, 2 9 Z"
+            fill="rgba(241, 245, 249, 0.94)"
+          />
+          <path
+            d="M 14 7 Q 64 3, 124 7 Q 176 2, 224 7"
+            stroke="rgba(255, 255, 255, 0.8)"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+          />
+        </svg>
+
+        {/* Sleek matte obsidian-violet & brushed champagne-gold glass desk timer */}
+        <div
+          className="relative z-10 rounded-2xl bg-[#0d0a1a]/90 backdrop-blur-md px-3.5 pt-3.5 pb-3 font-sans"
+          style={{
+            border: '1px solid rgba(250, 204, 21, 0.42)',
+            boxShadow:
+              '0 12px 28px rgba(0, 0, 0, 0.65), 0 0 20px rgba(167, 139, 250, 0.08), inset 0 1px 0 rgba(255, 250, 230, 0.14)',
+          }}
+        >
+          {/* Top micro-label */}
+          <div className="flex items-center gap-1.5 mb-2">
+            <span
+              className="w-1.5 h-1.5 rounded-full bg-amber-300 shadow-[0_0_6px_rgba(253,224,71,0.85)] shrink-0"
+              aria-hidden="true"
+            />
+            <span className="text-[8.5px] font-semibold uppercase tracking-[0.22em] text-[#fde68a] whitespace-nowrap">
+              {timeLeft?.reached ? 'Happy New Year 2027' : 'Countdown to 2027'}
+            </span>
+          </div>
+
+          {/* Readout — stays at 00 : 00 : 00 : 00 with celebratory gold glow once midnight passes */}
+          <div className="flex items-center justify-between gap-1">
+            {slots.map((slot, idx) => (
+              <React.Fragment key={slot.unit}>
+                <div className="flex flex-col items-center flex-1 min-w-0">
+                  <div
+                    className={`relative w-full h-[34px] rounded-lg bg-[#070511] flex items-center justify-center overflow-hidden ${
+                      timeLeft?.reached ? 'border border-amber-300/60' : 'border border-amber-200/20'
+                    }`}
+                    style={{
+                      boxShadow: timeLeft?.reached
+                        ? '0 0 12px rgba(250, 204, 21, 0.25), inset 0 1px 2px rgba(0,0,0,0.72)'
+                        : 'inset 0 1px 2px rgba(0,0,0,0.72)',
+                    }}
+                  >
+                    {/* Split-flap hairline across center */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 top-1/2 h-[1px] bg-white/[0.08] pointer-events-none"
+                    />
+                    <span
+                      className="text-[16px] font-bold leading-none tabular-nums text-[#fef08a]"
+                      style={
+                        timeLeft?.reached
+                          ? { textShadow: '0 0 10px rgba(250, 204, 21, 0.55)' }
+                          : undefined
+                      }
+                    >
+                      {slot.value}
+                    </span>
+                  </div>
+                  <span className="mt-1 text-[8px] font-medium uppercase tracking-[0.16em] text-amber-200/60">
+                    {slot.unit}
+                  </span>
+                </div>
+                {idx < slots.length - 1 && (
+                  <span
+                    aria-hidden="true"
+                    className="pb-3.5 text-[14px] font-bold text-amber-300/60 leading-none select-none"
+                  >
+                    :
+                  </span>
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
